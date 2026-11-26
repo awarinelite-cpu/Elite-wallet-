@@ -1,7 +1,11 @@
 import { json } from '@sveltejs/kit';
 import { createClient } from '@supabase/supabase-js';
-import { CLUBKONNECT_USERID, CLUBKONNECT_APIKEY, CLUBKONNECT_BASE_URL } from '$env/static/private';
+import { env } from '$env/dynamic/private';
 import { PUBLIC_SUPABASE_URL, PUBLIC_SUPABASE_ANON_KEY } from '$env/static/public';
+
+// Read at request time (not build time) so a missing variable never breaks
+// the Vercel build — it fails clearly at runtime instead.
+const CLUBKONNECT_BASE_URL = env.CLUBKONNECT_BASE_URL || 'https://www.nellobytesystems.com';
 
 // ClubKonnect MobileNetwork codes — see clubkonnect.com/APIParaGetAirTimeV1.asp
 const NETWORK_ID = { MTN: '01', Glo: '02', '9mobile': '03', Airtel: '04' };
@@ -26,6 +30,12 @@ const NETWORK_ID = { MTN: '01', Glo: '02', '9mobile': '03', Airtel: '04' };
  * by reference directly, with no extra column needed.
  */
 export async function POST({ request, url }) {
+	// Fail fast — before any wallet debit — if credentials aren't configured.
+	if (!env.CLUBKONNECT_USERID || !env.CLUBKONNECT_APIKEY) {
+		console.error('[clubkonnect:airtime] CLUBKONNECT_USERID / CLUBKONNECT_APIKEY not set');
+		return json({ error: 'Airtime service is not configured yet.' }, { status: 503 });
+	}
+
 	const token = (request.headers.get('authorization') ?? '').replace(/^Bearer\s+/i, '');
 	if (!token) return json({ error: 'Not authenticated' }, { status: 401 });
 
@@ -63,8 +73,8 @@ export async function POST({ request, url }) {
 	let payload;
 	try {
 		const params = new URLSearchParams({
-			UserID: CLUBKONNECT_USERID,
-			APIKey: CLUBKONNECT_APIKEY,
+			UserID: env.CLUBKONNECT_USERID,
+			APIKey: env.CLUBKONNECT_APIKEY,
 			MobileNetwork: networkId,
 			Amount: String(naira),
 			MobileNumber: phone,
@@ -94,8 +104,8 @@ export async function POST({ request, url }) {
 	// result (ClubKonnect often completes within a second or two).
 	try {
 		const queryParams = new URLSearchParams({
-			UserID: CLUBKONNECT_USERID,
-			APIKey: CLUBKONNECT_APIKEY,
+			UserID: env.CLUBKONNECT_USERID,
+			APIKey: env.CLUBKONNECT_APIKEY,
 			OrderID: payload.orderid
 		});
 		const queryRes = await fetch(`${CLUBKONNECT_BASE_URL}/APIQueryV1.asp?${queryParams}`);

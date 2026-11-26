@@ -1,7 +1,9 @@
 import { json } from '@sveltejs/kit';
 import { createClient } from '@supabase/supabase-js';
-import { CLUBKONNECT_USERID, CLUBKONNECT_APIKEY, CLUBKONNECT_BASE_URL, SUPABASE_SERVICE_ROLE_KEY } from '$env/static/private';
+import { env } from '$env/dynamic/private';
 import { PUBLIC_SUPABASE_URL } from '$env/static/public';
+
+const CLUBKONNECT_BASE_URL = env.CLUBKONNECT_BASE_URL || 'https://www.nellobytesystems.com';
 
 /**
  * ClubKonnect airtime callback — the source of truth for orders that were
@@ -36,8 +38,8 @@ async function handle(url) {
 	let queryPayload;
 	try {
 		const params = new URLSearchParams({
-			UserID: CLUBKONNECT_USERID,
-			APIKey: CLUBKONNECT_APIKEY,
+			UserID: env.CLUBKONNECT_USERID,
+			APIKey: env.CLUBKONNECT_APIKEY,
 			...(orderId ? { OrderID: orderId } : { RequestID: reference })
 		});
 		const res = await fetch(`${CLUBKONNECT_BASE_URL}/APIQueryV1.asp?${params}`);
@@ -58,7 +60,7 @@ async function handle(url) {
 	const mapped = relevant[queryPayload?.status];
 	if (!mapped) return json({ received: true }); // still pending, or an unrecognized status — leave as-is
 
-	const supabaseAdmin = createClient(PUBLIC_SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
+	const supabaseAdmin = createClient(PUBLIC_SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY);
 	const { error } = await supabaseAdmin.rpc('resolve_airtime_webhook', {
 		p_reference: finalReference,
 		p_status: mapped
